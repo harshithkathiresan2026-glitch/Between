@@ -1,10 +1,10 @@
 
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap');
 
 :root {
   font-family: 'DM Sans', sans-serif;
-  color: #26372e;
-  background: #f8f7f2;
+  color: #29263a;
+  background: #f8f7ff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -22,8 +22,17 @@ body {
   min-height: 100vh;
 }
 
+h1,
+h2,
+h3,
+.brand {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+}
+
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -37,6 +46,6 @@ a {
 }
 
 ::selection {
-  background: #d9e1d7;
-  color: #26372e;
+  background: #ded3f5;
+  color: #29263a;
 }
