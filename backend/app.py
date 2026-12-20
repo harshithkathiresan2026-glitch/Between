@@ -14,6 +14,15 @@ CORS(app)
 
 
 # --------------------------------------------------
+# SESSION MEMORY
+# --------------------------------------------------
+
+# Stores journey details separately for each user session.
+# Memory resets when the backend restarts.
+sessions = {}
+
+
+# --------------------------------------------------
 # INITIALISE DATA ENGINE
 # --------------------------------------------------
 
@@ -42,6 +51,17 @@ def find_dataset():
 
 dataset_path = find_dataset()
 engine = DataEngine(str(dataset_path))
+
+
+# --------------------------------------------------
+# LANGUAGE SETTINGS
+# --------------------------------------------------
+
+def get_language_instruction(language):
+    if language == "ta":
+        return "Respond entirely in natural Tamil. Preserve train names, station names, codes and numbers accurately."
+
+    return "Respond entirely in clear, natural English."
 
 
 # --------------------------------------------------
@@ -90,6 +110,7 @@ def analyse_journey():
 
 
 # --------------------------------------------------
+# AI CHAT WITH SESSION MEMORY AND LANGUAGE SUPPORT
 # AI CHAT
 # --------------------------------------------------
 
@@ -99,6 +120,10 @@ def chat():
 
     message = body.get("message", "").strip()
     session_id = body.get("session_id")
+    language = body.get("language", "en")
+
+    if language not in ["en", "ta"]:
+        language = "en"
 
     if not session_id or not isinstance(session_id, str):
         return jsonify({
@@ -123,6 +148,47 @@ def chat():
         }), 400
 
     try:
+        # STEP 1: Retrieve previous journey details.
+
+        previous_details = sessions.get(session_id, {})
+
+        # STEP 2: Extract journey information.
+
+        extraction_prompt = f"""
+You are extracting journey details for BETWEEN.
+
+The user's selected language is:
+{language}
+
+Previous journey details:
+{json.dumps(previous_details)}
+
+Latest user message:
+{message}
+
+Return ONLY valid JSON in this format:
+
+{{
+    "origin": null,
+    "destination": null,
+    "deadline": null,
+    "last_mile_min": null,
+    "rain": null
+}}
+
+Rules:
+- Preserve previous details when the user does not provide new values.
+- Update a field when the latest message provides a new value.
+- Never invent missing information.
+- Preserve station names as the user wrote them.
+- Use null for missing origin, destination or deadline.
+- Convert deadlines to 24-hour HH:MM format when unambiguous.
+- last_mile_min must be a non-negative integer or null.
+- rain must be all, dry, rainy or null.
+- Understand both English and Tamil messages.
+- If a time is ambiguous, use the previous value if available;
+  otherwise use null.
+"""
         # STEP 1: Extract journey details using Groq.
 
         extraction_prompt = f"""
@@ -160,6 +226,22 @@ def chat():
 
         parsed_query = json.loads(extracted_text[start:end])
 
+        # STEP 3: Merge with previous session details.
+
+        for field in ["origin", "destination", "deadline"]:
+            if not parsed_query.get(field) and previous_details.get(field):
+                parsed_query[field] = previous_details[field]
+
+        for field, default in [
+            ("last_mile_min", 0),
+            ("rain", "all")
+        ]:
+            if parsed_query.get(field) is None:
+                parsed_query[field] = previous_details.get(field, default)
+
+        sessions[session_id] = parsed_query
+
+        # STEP 4: Check for missing information.
         # STEP 2: Identify missing information.
 
         required_fields = ["origin", "destination", "deadline"]
@@ -170,6 +252,7 @@ def chat():
         ]
 
         if needs_info:
+
             questions = {
                 "origin": "Where are you travelling from?",
                 "destination": "What is your destination?",
@@ -181,6 +264,27 @@ def chat():
                 questions[field] for field in needs_info
             )
 
+            language_prompt = f"""
+You are BETWEEN, a friendly multilingual travel assistant.
+
+{get_language_instruction(language)}
+
+User's latest message:
+{message}
+
+Information still needed:
+{follow_up}
+
+Ask the user naturally for the missing information.
+
+Rules:
+- Be short, friendly and reassuring.
+- Do not ask for information already provided.
+- Do not invent train information.
+"""
+
+            follow_up = ask_ai(language_prompt)
+
             return jsonify({
                 "success": True,
                 "status": "needs_info",
@@ -191,6 +295,7 @@ def chat():
                 "analysis": None
             })
 
+        # STEP 5: Analyse the complete journey.
         # STEP 3: Pass station text directly to the Data Engine.
 
         result = engine.assess_journey(
@@ -226,6 +331,10 @@ def chat():
         else:
             status = "ok"
 
+        analysis = result
+
+        if status != "ok":
+
         # STEP 5: Preserve the complete Data Engine output.
 
         analysis = result
@@ -245,6 +354,37 @@ def chat():
                 "analysis": analysis
             })
 
+        # STEP 6: Explain actual DataEngine results.
+
+        explanation_prompt = f"""
+You are BETWEEN, a friendly multilingual travel assistant.
+
+{get_language_instruction(language)}
+
+Explain these actual historical journey results.
+
+User's latest message:
+{message}
+
+Complete journey details:
+{json.dumps(parsed_query)}
+
+Actual DataEngine results:
+{json.dumps(result)}
+
+Rules:
+- Only use facts and numbers in the DataEngine results.
+- Never calculate, modify or invent statistics.
+- Never invent train timings or live train status.
+- Never guarantee future train arrival.
+- Explain historical reliability, sample size and confidence.
+- Mention relevant warnings and limitations.
+- Historical data covers September 2025 to February 2026.
+- Do not claim historical reliability guarantees future performance.
+- Present options as possibilities to consider, not guaranteed recommendations.
+- Be concise, natural and reassuring.
+- The frontend displays numerical values separately.
+"""
         # STEP 6: Ask Groq to explain the actual statistics.
 
         explanation_prompt = f"""
@@ -308,6 +448,9 @@ if __name__ == "__main__":
     print(f"Dataset loaded from: {dataset_path}")
 
     app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
         host="127.0.0.1",
         port=5000,
         debug=True
