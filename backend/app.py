@@ -442,7 +442,6 @@ Rules:
 # --------------------------------------------------
 # START SERVER
 # --------------------------------------------------
-
 if __name__ == "__main__":
     print("BETWEEN backend starting...")
     print(f"Dataset loaded from: {dataset_path}")
@@ -451,7 +450,4 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=5000,
         debug=False
-        host="127.0.0.1",
-        port=5000,
-        debug=True
     )
