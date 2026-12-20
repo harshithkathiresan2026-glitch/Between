@@ -10,6 +10,8 @@ JSON-serialisable dicts and never raises for bad user input.
 """
 import difflib
 import json
+import math
+import re
 import numpy as np
 import pandas as pd
 from data_prep import load_tables, build_delay_table
@@ -17,6 +19,8 @@ from data_prep import load_tables, build_delay_table
 MIN_RUNS_OK = 20          # >= this many past runs  -> confidence "ok"
 MIN_RUNS_ANY = 5          # below this              -> stats withheld ("insufficient")
 MIN_RUNS_SPLIT = 10       # each side of the rain split needs this many runs
+TARGET_CONFIDENCE = 0.95  # 'safe' = at least 95% of past runs arrived within the buffer
+RAIN_SIGNIFICANCE = 0.05  # p-value below this -> rain effect called 'likely'
 LIMITATIONS = [
     "Historical data only (Sep 2025 to Feb 2026), not live train status.",
     "Only stops with a live report are counted; blank delays are NOT treated as on time.",
@@ -45,16 +49,41 @@ def summarise(delays, buffer_min):
     n = int(len(d))
     if n == 0:
         return {"sample_size": 0, "median_delay": None, "p90_delay": None,
-                "within_buffer_rate": None}
+                "p95_delay": None, "within_buffer_rate": None}
     return {"sample_size": n,
             "median_delay": _num(d.median()),
             "p90_delay": _num(d.quantile(0.9)),
+            "p95_delay": _num(d.quantile(0.95)),
             "within_buffer_rate": _num((d <= buffer_min).mean(), 3)}
 
 def confidence_for(n, min_runs=MIN_RUNS_OK):
     return "ok" if n >= min_runs else ("low" if n >= MIN_RUNS_ANY else "insufficient")
 
+def fisher_exact_p(hits_a, n_a, hits_b, n_b):
+    """Two-sided Fisher exact test p-value for two groups' success counts.
+    Exact (no normal approximation), so it stays valid for small samples.
+    Returns 1.0 when there is nothing to compare."""
+    total, k = n_a + n_b, hits_a + hits_b
+    if n_a == 0 or n_b == 0:
+        return 1.0
+    denom = math.comb(total, k)
+    def prob(x):
+        return math.comb(n_a, x) * math.comb(n_b, k - x) / denom
+    observed = prob(hits_a)
+    lo, hi = max(0, k - n_b), min(n_a, k)
+    p = sum(prob(x) for x in range(lo, hi + 1) if prob(x) <= observed * (1 + 1e-9))
+    return min(1.0, p)
+
+def _hits(delays, buffer_min):
+    d = pd.Series(delays).dropna()
+    return int((d <= buffer_min).sum()), int(len(d))
+
 # ---------- the engine ----------
+
+def _names_list(stations, joiner=", "):
+    return joiner.join(f"{x['name']} ({x['code']})" for x in stations)
+
+
 class DataEngine:
     def __init__(self, data_dir, rain_threshold_mm=2.5):
         tables = load_tables(data_dir)
@@ -74,22 +103,60 @@ class DataEngine:
         return [{"code": c, "name": n} for c, n in sorted(self.names.items())]
 
     def resolve_station(self, text):
-        """Accept a code ('TBM') or exact name ('Tambaram', any case).
-        Returns (code, None) or (None, error_dict with suggestions)."""
-        t = str(text).strip()
+        """Turn what a person typed into a station code.
+
+        Order: exact code ('TBM'), exact name ('Tambaram', any case), then a
+        word match ('Egmore' -> 'Chennai Egmore'). If a word match hits several
+        stations, a single Chennai station wins (this app is Chennai-only);
+        otherwise the person is asked to pick. Returns (code, None) or
+        (None, error_dict with a readable message and suggestions).
+        """
+        t = " ".join(str(text).split())
+        if not t:
+            return None, {"message": "Please tell me which station.", "suggestions": []}
         if t.upper() in self.names:
             return t.upper(), None
         low = t.lower()
-        hits = [c for c, n in self.names.items() if n.lower() == low]
-        if len(hits) == 1:
-            return hits[0], None
-        if len(hits) > 1:
-            return None, {"message": f"'{t}' matches several stations.", "suggestions": hits}
+
+        def as_suggestions(codes):
+            return [{"code": c, "name": self.names[c]} for c in codes]
+
+        exact = [c for c, n in self.names.items() if n and n.lower() == low]
+        if len(exact) == 1:
+            return exact[0], None
+        if len(exact) > 1:
+            return None, {"message": f"'{t}' matches several stations: "
+                                     + _names_list(as_suggestions(exact)) + ".",
+                          "suggestions": as_suggestions(exact)}
+
+        # word match: every typed word must start a word in the station name
+        words = re.findall(r"[a-z0-9]+", low)
+        word_hits = []
+        for c, n in self.names.items():
+            if not n:
+                continue
+            name_words = re.findall(r"[a-z0-9]+", n.lower())
+            if words and all(any(nw.startswith(w) for nw in name_words) for w in words):
+                word_hits.append(c)
+        if len(word_hits) == 1:
+            return word_hits[0], None
+        if len(word_hits) > 1:
+            chennai = [c for c in word_hits if self.names[c].lower().startswith("chennai")]
+            if len(chennai) == 1:
+                return chennai[0], None
+            pool = chennai if len(chennai) > 1 else word_hits
+            sug = as_suggestions(sorted(pool, key=lambda c: self.names[c])[:5])
+            return None, {"message": f"'{t}' matches several stations: "
+                                     + _names_list(sug) + ". Which one do you mean?",
+                          "suggestions": sug}
+
         lower_names = {n.lower(): c for c, n in self.names.items() if n}
         close = difflib.get_close_matches(low, lower_names.keys(), n=3, cutoff=0.6)
-        return None, {"message": f"Unknown station '{t}'.",
-                      "suggestions": [{"code": lower_names[c], "name": self.names[lower_names[c]]}
-                                      for c in close]}
+        sug = as_suggestions([lower_names[c] for c in close])
+        msg = f"Unknown station '{t}'."
+        if sug:
+            msg += " Did you mean " + _names_list(sug, joiner=" or ") + "?"
+        return None, {"message": msg, "suggestions": sug}
 
     # ---- one train at one stop ----
     def get_train_stats(self, train_no, station, buffer_min, rain="all", min_runs=MIN_RUNS_OK):
@@ -103,10 +170,17 @@ class DataEngine:
         s["confidence"] = confidence_for(s["sample_size"], min_runs)
         warnings = []
         if s["confidence"] == "insufficient":
-            s.update(median_delay=None, p90_delay=None, within_buffer_rate=None)
+            s.update(median_delay=None, p90_delay=None, p95_delay=None, within_buffer_rate=None)
+            s["recommended_buffer_min"] = None
+            s["buffer_covers_target"] = None
             warnings.append(f"Only {s['sample_size']} past runs: not enough to give statistics.")
-        elif s["confidence"] == "low":
-            warnings.append(f"Based on only {s['sample_size']} past runs: treat as rough.")
+        else:
+            # arrive at least this many minutes early to be ~95% sure (from past runs)
+            s["recommended_buffer_min"] = max(0, math.ceil(s["p95_delay"]))
+            hits, n = _hits(use.delay_arrival_min, buffer_min)
+            s["buffer_covers_target"] = (hits / n) >= TARGET_CONFIDENCE
+            if s["confidence"] == "low":
+                warnings.append(f"Based on only {s['sample_size']} past runs: treat as rough.")
         split = {}
         for side in ("dry", "rainy"):
             sub = summarise(rows[rows.rain_flag == side].delay_arrival_min, buffer_min)
@@ -114,8 +188,21 @@ class DataEngine:
             split[side] = ({k: sub[k] for k in ("sample_size", "within_buffer_rate", "p90_delay")}
                            if ok else None)
         s["rain_comparison"] = split
+        s["rain_effect"] = None
         if split["dry"] is None or split["rainy"] is None:
             warnings.append("Not enough dry or rainy runs to compare rain effect.")
+        else:
+            h_dry, n_dry = _hits(rows[rows.rain_flag == "dry"].delay_arrival_min, buffer_min)
+            h_rain, n_rain = _hits(rows[rows.rain_flag == "rainy"].delay_arrival_min, buffer_min)
+            diff = h_dry / n_dry - h_rain / n_rain
+            p_value = fisher_exact_p(h_dry, n_dry, h_rain, n_rain)
+            s["rain_effect"] = {
+                "difference_pct_points": round(diff * 100, 1),   # dry minus rainy
+                "direction": ("no_difference" if abs(diff) < 0.005 else
+                              "worse_when_rainy" if diff > 0 else "better_when_rainy"),
+                "p_value": round(p_value, 4),
+                "significance": "likely" if p_value < RAIN_SIGNIFICANCE else "not_detected",
+            }
         s["warnings"] = warnings
         return s
 
@@ -187,7 +274,20 @@ class DataEngine:
                         "Trains serve this route, but none has any reported arrival data.",
                         trains_without_data=no_data)
         status = "insufficient_data" if all(x["confidence"] == "insufficient" for x in options) else "ok"
-        return {"status": status, "query": query, "options": options,
+        solid = [x for x in options if x["confidence"] == "ok"]
+        covering = [x for x in solid if x["buffer_covers_target"]]
+        recommendation = {
+            "target_confidence": TARGET_CONFIDENCE,
+            "safest_train_no": solid[0]["train_no"] if solid else None,
+            "latest_safe_train_no": (min(covering, key=lambda x: x["buffer_min"])["train_no"]
+                                     if covering else None),
+        }
+        if not solid:
+            recommendation["note"] = "No train on this route has enough past runs for a firm recommendation."
+        elif not covering:
+            recommendation["note"] = ("No train with enough data reached the "
+                                      f"{int(TARGET_CONFIDENCE * 100)}% mark for this deadline; consider an earlier train.")
+        return {"status": status, "query": query, "options": options, "recommendation": recommendation,
                 "trains_without_data": no_data,
                 "data_period": {"from": self.period[0], "to": self.period[1]},
                 "limitations": LIMITATIONS,

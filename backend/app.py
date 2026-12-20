@@ -1,4 +1,3 @@
-
 import json
 from pathlib import Path
 
@@ -331,10 +330,6 @@ Rules:
         else:
             status = "ok"
 
-        analysis = result
-
-        if status != "ok":
-
         # STEP 5: Preserve the complete Data Engine output.
 
         analysis = result
@@ -385,34 +380,6 @@ Rules:
 - Be concise, natural and reassuring.
 - The frontend displays numerical values separately.
 """
-        # STEP 6: Ask Groq to explain the actual statistics.
-
-        explanation_prompt = f"""
-        You are BETWEEN, a friendly and reassuring travel assistant.
-
-        Explain these actual historical journey results to the user.
-
-        User message:
-        {message}
-
-        Parsed journey:
-        {json.dumps(parsed_query)}
-
-        Actual Data Engine results:
-        {json.dumps(result)}
-
-        Instructions:
-        - Only use facts and numbers in the Data Engine results.
-        - Never calculate, modify or invent statistics.
-        - Do not invent train timings or live train status.
-        - Explain the available train options clearly.
-        - Explain uncertainty, confidence and sample size.
-        - Mention relevant warnings and limitations.
-        - Historical dataset period is September 2025 to February 2026.
-        - Be concise, natural and reassuring.
-        - The frontend will display the numerical values separately.
-        """
-
         response_text = ask_ai(explanation_prompt)
 
         return jsonify({
@@ -451,7 +418,4 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=5000,
         debug=False
-        host="127.0.0.1",
-        port=5000,
-        debug=True
     )
