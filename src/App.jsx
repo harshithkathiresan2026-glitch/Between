@@ -1,6 +1,4 @@
-
 import { useState, useRef, useEffect } from 'react'
-import { useState } from 'react'
 import './App.css'
 import { postJson } from './api'
 import Results from './Results'
@@ -49,6 +47,7 @@ const translations = {
     footer: 'Made for the journeys that matter.',
     language: 'Language',
   },
+
   ta: {
     caption: 'இன்னும் கொஞ்சம் நம்பிக்கை',
     back: 'முகப்புக்குத் திரும்பு',
@@ -98,12 +97,25 @@ function createSessionId() {
 function App() {
   const [page, setPage] = useState('home')
   const [language, setLanguage] = useState('en')
+
+  // Chat states
   const [message, setMessage] = useState('')
   const [messages, setMessages] = useState([])
   const [sessionId, setSessionId] = useState(createSessionId)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
+  const [chatError, setChatError] = useState('')
   const [listening, setListening] = useState(false)
+
+  // Journey analysis states
+  const [origin, setOrigin] = useState('')
+  const [destination, setDestination] = useState('')
+  const [date, setDate] = useState('')
+  const [deadline, setDeadline] = useState('')
+  const [lastMile, setLastMile] = useState('0')
+  const [rain, setRain] = useState('all')
+  const [result, setResult] = useState(null)
+  const [analysisLoading, setAnalysisLoading] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
 
   const recognitionRef = useRef(null)
   const messagesEndRef = useRef(null)
@@ -112,7 +124,7 @@ function App() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+  }, [messages, chatLoading])
 
   useEffect(() => {
     return () => {
@@ -128,7 +140,7 @@ function App() {
       { role: 'assistant', content: t.chatPrompt },
     ])
     setMessage('')
-    setError('')
+    setChatError('')
     setSessionId(createSessionId())
   }
 
@@ -143,15 +155,16 @@ function App() {
     e?.preventDefault()
 
     const text = message.trim()
-    if (!text || loading) return
+    if (!text || chatLoading) return
 
     setMessages((previous) => [
       ...previous,
       { role: 'user', content: text },
     ])
+
     setMessage('')
-    setError('')
-    setLoading(true)
+    setChatError('')
+    setChatLoading(true)
 
     try {
       const response = await fetch(`${API_BASE_URL}/api/chat`, {
@@ -178,9 +191,9 @@ function App() {
         },
       ])
     } catch (err) {
-      setError(err.message || t.chatError)
+      setChatError(err.message || t.chatError)
     } finally {
-      setLoading(false)
+      setChatLoading(false)
     }
   }
 
@@ -189,7 +202,7 @@ function App() {
       window.SpeechRecognition || window.webkitSpeechRecognition
 
     if (!SpeechRecognition) {
-      setError(t.voiceUnavailable)
+      setChatError(t.voiceUnavailable)
       return
     }
 
@@ -200,24 +213,26 @@ function App() {
     }
 
     const recognition = new SpeechRecognition()
+
     recognition.lang = language === 'ta' ? 'ta-IN' : 'en-IN'
     recognition.interimResults = false
     recognition.continuous = false
 
     recognition.onstart = () => {
       setListening(true)
-      setError('')
+      setChatError('')
     }
 
     recognition.onresult = (event) => {
       const spokenText = event.results[0][0].transcript
+
       setMessage((previous) =>
         previous ? `${previous} ${spokenText}` : spokenText
       )
     }
 
     recognition.onerror = () => {
-      setError(t.voiceUnavailable)
+      setChatError(t.voiceUnavailable)
       setListening(false)
     }
 
@@ -237,6 +252,7 @@ function App() {
     utterance.rate = 0.95
 
     const voices = window.speechSynthesis.getVoices()
+
     const matchingVoice = voices.find((voice) =>
       voice.lang.toLowerCase().startsWith(language === 'ta' ? 'ta' : 'en')
     )
@@ -249,27 +265,25 @@ function App() {
   const startOver = () => {
     recognitionRef.current?.stop()
     window.speechSynthesis?.cancel()
+
     setPage('home')
     setMessages([])
     setMessage('')
-    setError('')
+    setChatError('')
+    setAnalysisError('')
+    setResult(null)
     setSessionId(createSessionId())
-  const [origin, setOrigin] = useState('')
-  const [destination, setDestination] = useState('')
-  const [date, setDate] = useState('')
-  const [deadline, setDeadline] = useState('')
-  const [lastMile, setLastMile] = useState('0')
-  const [rain, setRain] = useState('all')
-  const [result, setResult] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+    setListening(false)
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+
     setPage('confirmation')
-    setLoading(true)
-    setError('')
+    setAnalysisLoading(true)
+    setAnalysisError('')
     setResult(null)
+
     try {
       const { data } = await postJson('/api/analyse-journey', {
         origin,
@@ -279,12 +293,16 @@ function App() {
         rain,
         max_options: 10,
       })
-      if (!data) throw new Error('The server sent an unexpected reply.')
+
+      if (!data) {
+        throw new Error('The server sent an unexpected reply.')
+      }
+
       setResult(data)
     } catch (err) {
-      setError(err.message)
+      setAnalysisError(err.message)
     } finally {
-      setLoading(false)
+      setAnalysisLoading(false)
     }
   }
 
@@ -300,6 +318,7 @@ function App() {
         <div className="nav-actions">
           <label className="language-control">
             <span>{t.language}</span>
+
             <select
               value={language}
               onChange={(e) => changeLanguage(e.target.value)}
@@ -389,25 +408,36 @@ function App() {
         <section className="journey-page chat-page">
           <div className="journey-page-heading">
             <p className="eyebrow">{t.eyebrow}</p>
+
             <h1>
               {t.heading} <em>{t.headingEm}</em>
             </h1>
+
             <p>{t.subheading}</p>
           </div>
 
           <div className="chat-window">
             <div className="chat-header">
               <div className="chat-status-dot"></div>
+
               <div>
                 <strong>BETWEEN</strong>
-                <span>{language === 'ta' ? 'உங்கள் பயண உதவியாளர்' : 'Your journey companion'}</span>
+                <span>
+                  {language === 'ta'
+                    ? 'உங்கள் பயண உதவியாளர்'
+                    : 'Your journey companion'}
+                </span>
               </div>
             </div>
 
             <div className="chat-messages" aria-live="polite">
               {messages.map((item, index) => (
                 <div
-                  className={`chat-message ${item.role === 'user' ? 'user-message' : 'assistant-message'}`}
+                  className={`chat-message ${
+                    item.role === 'user'
+                      ? 'user-message'
+                      : 'assistant-message'
+                  }`}
                   key={index}
                 >
                   <p>{item.content}</p>
@@ -426,7 +456,7 @@ function App() {
                 </div>
               ))}
 
-              {loading && (
+              {chatLoading && (
                 <div className="chat-message assistant-message typing-message">
                   {t.thinking}
                   <span className="typing-dots">•••</span>
@@ -436,9 +466,9 @@ function App() {
               <div ref={messagesEndRef}></div>
             </div>
 
-            {error && (
+            {chatError && (
               <div className="chat-error" role="alert">
-                {error}
+                {chatError}
               </div>
             )}
 
@@ -448,7 +478,7 @@ function App() {
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t.placeholder}
                 rows={2}
-                disabled={loading}
+                disabled={chatLoading}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
@@ -460,9 +490,11 @@ function App() {
               <div className="chat-controls">
                 <button
                   type="button"
-                  className={`voice-button ${listening ? 'listening' : ''}`}
+                  className={`voice-button ${
+                    listening ? 'listening' : ''
+                  }`}
                   onClick={startListening}
-                  disabled={loading}
+                  disabled={chatLoading}
                 >
                   <span aria-hidden="true">🎙️</span>
                   {listening ? t.listening : t.mic}
@@ -471,7 +503,7 @@ function App() {
                 <button
                   type="submit"
                   className="primary-button"
-                  disabled={loading || !message.trim()}
+                  disabled={chatLoading || !message.trim()}
                 >
                   {t.send} <span>↗</span>
                 </button>
@@ -484,7 +516,7 @@ function App() {
           <button className="restart-button" onClick={openJourney}>
             {t.newJourney}
           </button>
-        </section>
+
           <form className="journey-form" onSubmit={handleSubmit}>
             <StationInput
               label="Starting point"
@@ -535,7 +567,10 @@ function App() {
 
               <label>
                 Weather to check
-                <select value={rain} onChange={(e) => setRain(e.target.value)}>
+                <select
+                  value={rain}
+                  onChange={(e) => setRain(e.target.value)}
+                >
                   <option value="all">All days</option>
                   <option value="dry">Dry days</option>
                   <option value="rainy">Rainy days</option>
@@ -552,10 +587,17 @@ function App() {
 
       {page === 'confirmation' && (
         <Results
-          query={{ origin, destination, date, deadline, lastMile, rain }}
+          query={{
+            origin,
+            destination,
+            date,
+            deadline,
+            lastMile,
+            rain,
+          }}
           result={result}
-          loading={loading}
-          error={error}
+          loading={analysisLoading}
+          error={analysisError}
           onEdit={() => setPage('journey')}
         />
       )}
