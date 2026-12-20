@@ -12,6 +12,14 @@ from ai_engine import ask_ai
 app = Flask(__name__)
 CORS(app)
 
+# --------------------------------------------------
+# SESSION MEMORY
+# --------------------------------------------------
+
+# Stores journey details separately for each user session.
+# Memory resets when the backend restarts.
+sessions = {}
+
 
 # --------------------------------------------------
 # INITIALISE DATA ENGINE
@@ -90,7 +98,7 @@ def analyse_journey():
 
 
 # --------------------------------------------------
-# AI CHAT
+# AI CHAT WITH SESSION MEMORY
 # --------------------------------------------------
 
 @app.post("/api/chat")
@@ -123,32 +131,42 @@ def chat():
         }), 400
 
     try:
-        # STEP 1: Extract journey details using Groq.
+        # STEP 1: Retrieve previous journey details.
+
+        previous_details = sessions.get(session_id, {})
+
+        # STEP 2: Extract and merge new journey information.
 
         extraction_prompt = f"""
-        Extract journey information from the user's message.
+You are extracting journey details for BETWEEN.
 
-        Return ONLY valid JSON in this format:
-        {{
-            "origin": null,
-            "destination": null,
-            "deadline": null,
-            "last_mile_min": 0,
-            "rain": "all"
-        }}
+Previous journey details:
+{json.dumps(previous_details)}
 
-        Rules:
-        - Never invent missing information.
-        - Preserve station names as the user wrote them.
-        - Do not correct or guess station names.
-        - Use null for missing origin, destination or deadline.
-        - Convert deadlines to 24-hour HH:MM format when unambiguous.
-        - last_mile_min must be a non-negative integer.
-        - rain must be all, dry or rainy.
-        - If a time is ambiguous, use null.
+Latest user message:
+{message}
 
-        User message: {message}
-        """
+Return ONLY valid JSON in this format:
+{{
+    "origin": null,
+    "destination": null,
+    "deadline": null,
+    "last_mile_min": 0,
+    "rain": "all"
+}}
+
+Rules:
+- Preserve previous details when the user does not provide new values.
+- Update a field when the latest message provides a new value.
+- Never invent missing information.
+- Preserve station names as the user wrote them.
+- Use null for missing origin, destination or deadline.
+- Convert deadlines to 24-hour HH:MM format when unambiguous.
+- last_mile_min must be a non-negative integer.
+- rain must be all, dry or rainy.
+- If a time is ambiguous, use the previous value if available;
+  otherwise use null.
+"""
 
         extracted_text = ask_ai(extraction_prompt)
 
@@ -159,8 +177,22 @@ def chat():
             raise ValueError("Could not extract journey details.")
 
         parsed_query = json.loads(extracted_text[start:end])
+        # Merge newly extracted details with previous session details
+        for field in ["origin", "destination", "deadline"]:
+            if not parsed_query.get(field) and previous_details.get(field):
+                parsed_query[field] = previous_details[field]
 
-        # STEP 2: Identify missing information.
+        # Preserve optional settings if not mentioned again
+        if "last_mile_min" not in parsed_query:
+            parsed_query["last_mile_min"] = previous_details.get("last_mile_min", 0)
+
+        if parsed_query.get("rain") == "all" and previous_details.get("rain", "all") != "all":
+            parsed_query["rain"] = previous_details.get("rain", "all")
+        # STEP 3: Save the updated journey details.
+
+        sessions[session_id] = parsed_query
+
+        # STEP 4: Check for missing information.
 
         required_fields = ["origin", "destination", "deadline"]
 
@@ -181,6 +213,22 @@ def chat():
                 questions[field] for field in needs_info
             )
 
+            # Respond in the user's language.
+            language_prompt = f"""
+Respond to this message in the same language as the user's latest message.
+If Tamil, use natural Tamil. If English, use English.
+
+User message: {message}
+
+Information needed:
+{follow_up}
+
+Keep the response short, friendly and conversational.
+Do not invent train information.
+"""
+
+            follow_up = ask_ai(language_prompt)
+
             return jsonify({
                 "success": True,
                 "status": "needs_info",
@@ -191,7 +239,7 @@ def chat():
                 "analysis": None
             })
 
-        # STEP 3: Pass station text directly to the Data Engine.
+        # STEP 5: Analyse the complete journey.
 
         result = engine.assess_journey(
             origin=parsed_query["origin"],
@@ -202,8 +250,6 @@ def chat():
         )
 
         engine_status = result.get("status", "ok")
-
-        # STEP 4: Determine the response status.
 
         if engine_status == "invalid_input":
             status = "invalid_input"
@@ -226,11 +272,8 @@ def chat():
         else:
             status = "ok"
 
-        # STEP 5: Preserve the complete Data Engine output.
-
         analysis = result
 
-        # Do not ask the AI to explain failed or unavailable journeys.
         if status != "ok":
             return jsonify({
                 "success": True,
@@ -245,33 +288,37 @@ def chat():
                 "analysis": analysis
             })
 
-        # STEP 6: Ask Groq to explain the actual statistics.
+        # STEP 6: Explain the actual DataEngine results.
 
         explanation_prompt = f"""
-        You are BETWEEN, a friendly and reassuring travel assistant.
+You are BETWEEN, a friendly multilingual travel assistant.
 
-        Explain these actual historical journey results to the user.
+Respond in the same language as the user's latest message.
+Use natural Tamil for Tamil messages and English for English messages.
 
-        User message:
-        {message}
+Explain these actual historical journey results.
 
-        Parsed journey:
-        {json.dumps(parsed_query)}
+User's latest message:
+{message}
 
-        Actual Data Engine results:
-        {json.dumps(result)}
+Complete journey details:
+{json.dumps(parsed_query)}
 
-        Instructions:
-        - Only use facts and numbers in the Data Engine results.
-        - Never calculate, modify or invent statistics.
-        - Do not invent train timings or live train status.
-        - Explain the available train options clearly.
-        - Explain uncertainty, confidence and sample size.
-        - Mention relevant warnings and limitations.
-        - Historical dataset period is September 2025 to February 2026.
-        - Be concise, natural and reassuring.
-        - The frontend will display the numerical values separately.
-        """
+Actual DataEngine results:
+{json.dumps(result)}
+
+Rules:
+- Only use facts and numbers in the DataEngine results.
+- Never calculate, modify or invent statistics.
+- Never invent train timings or live train status.
+- Never guarantee future train arrival.
+- Explain historical reliability, sample size and confidence.
+- Mention relevant warnings and limitations.
+- Historical data covers September 2025 to February 2026.
+- Do not claim that historical reliability guarantees future performance.
+- Be concise, natural and reassuring.
+- The frontend displays numerical values separately.
+"""
 
         response_text = ask_ai(explanation_prompt)
 
@@ -308,7 +355,7 @@ if __name__ == "__main__":
     print(f"Dataset loaded from: {dataset_path}")
 
     app.run(
-        host="127.0.0.1",
+        host="0.0.0.0",
         port=5000,
-        debug=True
+        debug=False
     )
