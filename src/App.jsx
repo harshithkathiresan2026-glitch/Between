@@ -1,6 +1,10 @@
 
 import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import './App.css'
+import { postJson } from './api'
+import Results from './Results'
+import StationInput from './StationInput'
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000'
@@ -250,6 +254,38 @@ function App() {
     setMessage('')
     setError('')
     setSessionId(createSessionId())
+  const [origin, setOrigin] = useState('')
+  const [destination, setDestination] = useState('')
+  const [date, setDate] = useState('')
+  const [deadline, setDeadline] = useState('')
+  const [lastMile, setLastMile] = useState('0')
+  const [rain, setRain] = useState('all')
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setPage('confirmation')
+    setLoading(true)
+    setError('')
+    setResult(null)
+    try {
+      const { data } = await postJson('/api/analyse-journey', {
+        origin,
+        destination,
+        deadline,
+        last_mile_min: Number(lastMile) || 0,
+        rain,
+        max_options: 10,
+      })
+      if (!data) throw new Error('The server sent an unexpected reply.')
+      setResult(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -449,6 +485,79 @@ function App() {
             {t.newJourney}
           </button>
         </section>
+          <form className="journey-form" onSubmit={handleSubmit}>
+            <StationInput
+              label="Starting point"
+              value={origin}
+              onChange={setOrigin}
+              placeholder="e.g. Tambaram"
+            />
+
+            <StationInput
+              label="Destination"
+              value={destination}
+              onChange={setDestination}
+              placeholder="e.g. Chennai Egmore"
+            />
+
+            <div className="form-row">
+              <label>
+                Travel date
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                />
+              </label>
+
+              <label>
+                I need to arrive by
+                <input
+                  type="time"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <div className="form-row">
+              <label>
+                Minutes from the station to your venue
+                <input
+                  type="number"
+                  min="0"
+                  value={lastMile}
+                  onChange={(e) => setLastMile(e.target.value)}
+                />
+              </label>
+
+              <label>
+                Weather to check
+                <select value={rain} onChange={(e) => setRain(e.target.value)}>
+                  <option value="all">All days</option>
+                  <option value="dry">Dry days</option>
+                  <option value="rainy">Rainy days</option>
+                </select>
+              </label>
+            </div>
+
+            <button type="submit" className="primary-button">
+              Check my journey <span>↗</span>
+            </button>
+          </form>
+        </section>
+      )}
+
+      {page === 'confirmation' && (
+        <Results
+          query={{ origin, destination, date, deadline, lastMile, rain }}
+          result={result}
+          loading={loading}
+          error={error}
+          onEdit={() => setPage('journey')}
+        />
       )}
 
       <footer className="footer">

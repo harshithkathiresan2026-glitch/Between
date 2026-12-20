@@ -111,6 +111,7 @@ def analyse_journey():
 
 # --------------------------------------------------
 # AI CHAT WITH SESSION MEMORY AND LANGUAGE SUPPORT
+# AI CHAT
 # --------------------------------------------------
 
 @app.post("/api/chat")
@@ -188,6 +189,32 @@ Rules:
 - If a time is ambiguous, use the previous value if available;
   otherwise use null.
 """
+        # STEP 1: Extract journey details using Groq.
+
+        extraction_prompt = f"""
+        Extract journey information from the user's message.
+
+        Return ONLY valid JSON in this format:
+        {{
+            "origin": null,
+            "destination": null,
+            "deadline": null,
+            "last_mile_min": 0,
+            "rain": "all"
+        }}
+
+        Rules:
+        - Never invent missing information.
+        - Preserve station names as the user wrote them.
+        - Do not correct or guess station names.
+        - Use null for missing origin, destination or deadline.
+        - Convert deadlines to 24-hour HH:MM format when unambiguous.
+        - last_mile_min must be a non-negative integer.
+        - rain must be all, dry or rainy.
+        - If a time is ambiguous, use null.
+
+        User message: {message}
+        """
 
         extracted_text = ask_ai(extraction_prompt)
 
@@ -215,6 +242,7 @@ Rules:
         sessions[session_id] = parsed_query
 
         # STEP 4: Check for missing information.
+        # STEP 2: Identify missing information.
 
         required_fields = ["origin", "destination", "deadline"]
 
@@ -268,6 +296,7 @@ Rules:
             })
 
         # STEP 5: Analyse the complete journey.
+        # STEP 3: Pass station text directly to the Data Engine.
 
         result = engine.assess_journey(
             origin=parsed_query["origin"],
@@ -278,6 +307,8 @@ Rules:
         )
 
         engine_status = result.get("status", "ok")
+
+        # STEP 4: Determine the response status.
 
         if engine_status == "invalid_input":
             status = "invalid_input"
@@ -304,6 +335,12 @@ Rules:
 
         if status != "ok":
 
+        # STEP 5: Preserve the complete Data Engine output.
+
+        analysis = result
+
+        # Do not ask the AI to explain failed or unavailable journeys.
+        if status != "ok":
             return jsonify({
                 "success": True,
                 "status": status,
@@ -348,6 +385,33 @@ Rules:
 - Be concise, natural and reassuring.
 - The frontend displays numerical values separately.
 """
+        # STEP 6: Ask Groq to explain the actual statistics.
+
+        explanation_prompt = f"""
+        You are BETWEEN, a friendly and reassuring travel assistant.
+
+        Explain these actual historical journey results to the user.
+
+        User message:
+        {message}
+
+        Parsed journey:
+        {json.dumps(parsed_query)}
+
+        Actual Data Engine results:
+        {json.dumps(result)}
+
+        Instructions:
+        - Only use facts and numbers in the Data Engine results.
+        - Never calculate, modify or invent statistics.
+        - Do not invent train timings or live train status.
+        - Explain the available train options clearly.
+        - Explain uncertainty, confidence and sample size.
+        - Mention relevant warnings and limitations.
+        - Historical dataset period is September 2025 to February 2026.
+        - Be concise, natural and reassuring.
+        - The frontend will display the numerical values separately.
+        """
 
         response_text = ask_ai(explanation_prompt)
 
@@ -387,4 +451,7 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=5000,
         debug=False
+        host="127.0.0.1",
+        port=5000,
+        debug=True
     )
