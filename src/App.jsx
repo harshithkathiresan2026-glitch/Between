@@ -1,43 +1,101 @@
 import { useState } from 'react'
 import './App.css'
-import { postJson } from './api'
-import Results from './Results'
 import StationInput from './StationInput'
+
+// Change this later to the shared backend URL if needed.
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000'
 
 function App() {
   const [page, setPage] = useState('home')
+
   const [origin, setOrigin] = useState('')
   const [destination, setDestination] = useState('')
   const [date, setDate] = useState('')
   const [deadline, setDeadline] = useState('')
-  const [lastMile, setLastMile] = useState('0')
+  const [lastMile, setLastMile] = useState('20')
   const [rain, setRain] = useState('all')
-  const [result, setResult] = useState(null)
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [suggestions, setSuggestions] = useState([])
+  const [result, setResult] = useState(null)
+
+  const formatRate = (rate, sampleSize) => {
+    if (rate == null || sampleSize == null) {
+      return 'Not enough data'
+    }
+
+    return `${(rate * 100).toFixed(1)}% of ${sampleSize} past runs`
+  }
+
+  const formatMinutes = (value) => {
+    if (value == null) return 'Not enough data'
+    return `${value} minutes`
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    setPage('confirmation')
+
     setLoading(true)
     setError('')
+    setSuggestions([])
     setResult(null)
+
+    const requestBody = {
+      origin: origin.trim(),
+      destination: destination.trim(),
+      deadline,
+      last_mile_min: Number(lastMile),
+      rain,
+      max_options: 10,
+    }
+
     try {
-      const { data } = await postJson('/api/analyse-journey', {
-        origin,
-        destination,
-        deadline,
-        last_mile_min: Number(lastMile) || 0,
-        rain,
-        max_options: 10,
-      })
-      if (!data) throw new Error('The server sent an unexpected reply.')
+      const response = await fetch(
+        `${API_BASE_URL}/api/analyse-journey`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(requestBody),
+        }
+      )
+
+      const data = await response.json()
+
+      if (response.status === 400) {
+        setError(data.message || 'Please check your station details.')
+        setSuggestions(data.suggestions || [])
+        return
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || 'The journey service could not process your request.'
+        )
+      }
+
+      // HTTP 200 results, including no_service and insufficient_data,
+      // are normal responses and should be displayed to the user.
       setResult(data)
+      setPage('confirmation')
     } catch (err) {
-      setError(err.message)
+      setError(
+        err.message ||
+        'Could not connect to the journey service. Please try again.'
+      )
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleNewJourney = () => {
+    setResult(null)
+    setError('')
+    setSuggestions([])
+    setPage('journey')
   }
 
   return (
@@ -61,38 +119,36 @@ function App() {
           <div className="hero-content">
             <p className="eyebrow">
               <span className="eyebrow-dot"></span>
-              TRAVEL WITH CONFIDENCE
+              A LITTLE PREPARATION GOES A LONG WAY
             </p>
 
             <h1>
-              Every journey
+              Be there
               <br />
-              has a <em>deadline.</em>
-              <br />
-              Let's make it.
+              when it <em>matters.</em>
             </h1>
 
             <p className="hero-description">
-              Important interview? First day at college?
-              An unfamiliar city?
+              An exam, an interview or your first day somewhere new.
               <br />
-              Understand the uncertainty before you leave.
+              See how trains on your route have performed in the past,
+              so you can plan with a little more confidence.
             </p>
 
             <button
               className="nav-button hero-cta"
               onClick={() => setPage('journey')}
             >
-              Plan your journey ↗
+              Plan a trip ↗
             </button>
 
             <p className="hero-note">
-              A calmer way to travel, one journey at a time.
+              Thoughtful planning, backed by past train journeys in Chennai.
             </p>
           </div>
 
           <div className="hero-card">
-            <p className="card-label">YOUR JOURNEY, YOUR TIME</p>
+            <p className="card-label">A JOURNEY, FROM HERE TO THERE</p>
 
             <div className="journey-illustration">
               <div className="journey-line">
@@ -103,13 +159,13 @@ function App() {
 
               <div className="station-labels">
                 <div>
-                  <strong>WHERE YOU ARE</strong>
-                  <span>Your starting point</span>
+                  <strong>YOUR STARTING POINT</strong>
+                  <span>Where the day begins</span>
                 </div>
 
                 <div className="destination-label">
-                  <strong>WHERE YOU NEED TO BE</strong>
-                  <span>Your destination</span>
+                  <strong>YOUR DESTINATION</strong>
+                  <span>Where you need to be</span>
                 </div>
               </div>
             </div>
@@ -117,17 +173,17 @@ function App() {
             <div className="card-divider"></div>
 
             <p className="card-message">
-              The important part isn't just
+              It's not just about the journey.
               <br />
-              getting there.
+              It's about being there.
             </p>
 
             <p className="card-submessage">
-              It's getting there when it matters.
+              A little more clarity for the moments that count.
             </p>
 
             <div className="card-footer">
-              <span>HISTORICAL JOURNEY INSIGHTS</span>
+              <span>INSIGHTS FROM PAST JOURNEYS</span>
               <span>CHENNAI, INDIA</span>
             </div>
           </div>
@@ -137,26 +193,29 @@ function App() {
       {page === 'journey' && (
         <section className="journey-page">
           <div className="journey-page-heading">
-            <p className="eyebrow">YOUR NEXT JOURNEY</p>
-            <h1>Let's get you <em>there.</em></h1>
+            <p className="eyebrow">LET'S START WITH THE DETAILS</p>
+            <h1>
+              Where do you need to <em>be?</em>
+            </h1>
             <p>
-              Tell us where you're headed. We'll help you understand the journey ahead.
+              Tell us about your route and when you need to arrive.
+              We'll look at what past train journeys can tell us.
             </p>
           </div>
 
           <form className="journey-form" onSubmit={handleSubmit}>
             <StationInput
-              label="Starting point"
+              label="Where are you starting?"
               value={origin}
               onChange={setOrigin}
               placeholder="e.g. Tambaram"
             />
 
             <StationInput
-              label="Destination"
+              label="Where are you going?"
               value={destination}
               onChange={setDestination}
-              placeholder="e.g. Chennai Egmore"
+              placeholder="e.g. Chengalpattu"
             />
 
             <div className="form-row">
@@ -171,7 +230,7 @@ function App() {
               </label>
 
               <label>
-                I need to arrive by
+                What time do you need to arrive?
                 <input
                   type="time"
                   value={deadline}
@@ -181,47 +240,243 @@ function App() {
               </label>
             </div>
 
-            <div className="form-row">
-              <label>
-                Minutes from the station to your venue
-                <input
-                  type="number"
-                  min="0"
-                  value={lastMile}
-                  onChange={(e) => setLastMile(e.target.value)}
-                />
-              </label>
+            <label>
+              Extra travel time after the station (minutes)
+              <input
+                type="number"
+                min="0"
+                value={lastMile}
+                onChange={(e) => setLastMile(e.target.value)}
+                required
+              />
+              <small>
+                Allow time to get from the station to your final destination.
+              </small>
+            </label>
 
-              <label>
-                Weather to check
-                <select value={rain} onChange={(e) => setRain(e.target.value)}>
-                  <option value="all">All days</option>
-                  <option value="dry">Dry days</option>
-                  <option value="rainy">Rainy days</option>
-                </select>
-              </label>
-            </div>
+            <label>
+              Weather
+              <select
+                value={rain}
+                onChange={(e) => setRain(e.target.value)}
+              >
+                <option value="all">Any weather</option>
+                <option value="dry">Dry days</option>
+                <option value="rainy">Rainy days</option>
+              </select>
+            </label>
 
-            <button type="submit" className="primary-button">
-              Check my journey <span>↗</span>
+            {error && (
+              <div className="error-message" role="alert">
+                <p>{error}</p>
+
+                {suggestions.length > 0 && (
+                  <div>
+                    <p>Were you looking for one of these?</p>
+                    {suggestions.map((station, index) => (
+                      <button
+                        type="button"
+                        key={station.code || index}
+                        onClick={() => {
+                          if (
+                            origin.toLowerCase().includes(
+                              station.name.toLowerCase()
+                            )
+                          ) {
+                            setOrigin(station.name)
+                          } else {
+                            setDestination(station.name)
+                          }
+
+                          setError('')
+                          setSuggestions([])
+                        }}
+                      >
+                        {station.name}
+                        {station.code ? ` (${station.code})` : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={loading}
+            >
+              {loading ? 'Checking past journeys...' : 'Find my journey'}
+              {!loading && <span> ↗</span>}
             </button>
           </form>
+
+          <p className="historical-note">
+            This estimate uses historical train data, not live train status.
+            Your selected travel date is not used in the historical calculation.
+          </p>
         </section>
       )}
 
-      {page === 'confirmation' && (
-        <Results
-          query={{ origin, destination, date, deadline, lastMile, rain }}
-          result={result}
-          loading={loading}
-          error={error}
-          onEdit={() => setPage('journey')}
-        />
+      {page === 'confirmation' && result && (
+        <section className="journey-page confirmation-page">
+          <p className="eyebrow">A LOOK AT YOUR JOURNEY</p>
+          <h1>
+            Here's what the past data <em>shows.</em>
+          </h1>
+
+          <div className="confirmation-details">
+            <p><strong>Starting point</strong> {origin}</p>
+            <p><strong>Destination</strong> {destination}</p>
+            <p><strong>Travel date</strong> {date}</p>
+            <p><strong>Arrival deadline</strong> {deadline}</p>
+            <p><strong>Extra travel time</strong> {lastMile} minutes</p>
+            <p>
+              <strong>Weather</strong>{' '}
+              {rain === 'all' ? 'Any weather' : rain === 'dry' ? 'Dry days' : 'Rainy days'}
+            </p>
+          </div>
+
+          <div className="journey-result">
+            <h2>Past train performance</h2>
+
+            {result.message && <p>{result.message}</p>}
+
+            {result.status && (
+              <p>
+                <strong>Assessment:</strong>{' '}
+                {result.status.replaceAll('_', ' ')}
+              </p>
+            )}
+
+            {result.options?.length > 0 ? (
+              result.options.map((option, index) => (
+                <div
+                  className="option-card"
+                  key={option.train_no || index}
+                >
+                  <h3>{option.train_name || `Train option ${index + 1}`}</h3>
+
+                  {option.train_no && (
+                    <p><strong>Train number:</strong> {option.train_no}</p>
+                  )}
+
+                  <p>
+                    <strong>Scheduled arrival:</strong>{' '}
+                    {option.scheduled_arrival || 'Not available'}
+                  </p>
+
+                  <p>
+                    <strong>Past runs within your buffer:</strong>{' '}
+                    {formatRate(
+                      option.within_buffer_rate,
+                      option.sample_size
+                    )}
+                  </p>
+
+                  <p>
+                    <strong>Median delay:</strong>{' '}
+                    {formatMinutes(option.median_delay)}
+                  </p>
+
+                  <p>
+                    <strong>90th percentile delay:</strong>{' '}
+                    {formatMinutes(option.p90_delay)}
+                  </p>
+
+                  <p>
+                    <strong>Data confidence:</strong>{' '}
+                    {option.confidence || 'Not enough data'}
+                  </p>
+
+                  {option.warnings?.length > 0 && (
+                    <div>
+                      <strong>Things to keep in mind</strong>
+                      <ul>
+                        {option.warnings.map((warning, i) => (
+                          <li key={i}>{warning}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {option.rain_comparison && (
+                    <div>
+                      <strong>Weather comparison</strong>
+                      <p>
+                        Dry days: {formatMinutes(
+                          option.rain_comparison.dry?.p90_delay
+                        )} 90th percentile delay
+                      </p>
+                      <p>
+                        Rainy days: {formatMinutes(
+                          option.rain_comparison.rainy?.p90_delay
+                        )} 90th percentile delay
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))
+            ) : (
+              <p>
+                {result.message ||
+                  'No train options are available for this assessment.'}
+              </p>
+            )}
+
+            {result.warnings?.length > 0 && (
+              <div>
+                <h3>Good to know</h3>
+                <ul>
+                  {result.warnings.map((warning, index) => (
+                    <li key={index}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {result.data_period && (
+              <p>
+                <strong>Data period:</strong>{' '}
+                {typeof result.data_period === 'string'
+                  ? result.data_period
+                  : `${result.data_period.start || ''} – ${result.data_period.end || ''}`}
+              </p>
+            )}
+
+            {result.limitations && (
+              <div>
+                <h3>About this estimate</h3>
+                {Array.isArray(result.limitations) ? (
+                  <ul>
+                    {result.limitations.map((item, index) => (
+                      <li key={index}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>{result.limitations}</p>
+                )}
+              </div>
+            )}
+
+            <p className="historical-note">
+              BETWEEN uses historical data, not live train status.
+              These insights are estimates, not a guarantee of arrival.
+            </p>
+          </div>
+
+          <button
+            className="primary-button"
+            onClick={handleNewJourney}
+          >
+            Check another route ↗
+          </button>
+        </section>
       )}
 
       <footer className="footer">
         <span>BETWEEN. © 2026</span>
-        <span>Built for the journeys that matter.</span>
+        <span>Made for the journeys that matter.</span>
       </footer>
     </main>
   )
