@@ -1,6 +1,8 @@
-
 import { useState } from 'react'
 import './App.css'
+import { postJson } from './api'
+import Results from './Results'
+import StationInput from './StationInput'
 
 function App() {
   const [page, setPage] = useState('home')
@@ -8,10 +10,34 @@ function App() {
   const [destination, setDestination] = useState('')
   const [date, setDate] = useState('')
   const [deadline, setDeadline] = useState('')
+  const [lastMile, setLastMile] = useState('0')
+  const [rain, setRain] = useState('all')
+  const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setPage('confirmation')
+    setLoading(true)
+    setError('')
+    setResult(null)
+    try {
+      const { data } = await postJson('/api/analyse-journey', {
+        origin,
+        destination,
+        deadline,
+        last_mile_min: Number(lastMile) || 0,
+        rain,
+        max_options: 10,
+      })
+      if (!data) throw new Error('The server sent an unexpected reply.')
+      setResult(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -119,25 +145,19 @@ function App() {
           </div>
 
           <form className="journey-form" onSubmit={handleSubmit}>
-            <label>
-              Starting point
-              <input
-                value={origin}
-                onChange={(e) => setOrigin(e.target.value)}
-                placeholder="e.g. Tambaram"
-                required
-              />
-            </label>
+            <StationInput
+              label="Starting point"
+              value={origin}
+              onChange={setOrigin}
+              placeholder="e.g. Tambaram"
+            />
 
-            <label>
-              Destination
-              <input
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g. Chennai Central"
-                required
-              />
-            </label>
+            <StationInput
+              label="Destination"
+              value={destination}
+              onChange={setDestination}
+              placeholder="e.g. Chennai Egmore"
+            />
 
             <div className="form-row">
               <label>
@@ -161,6 +181,27 @@ function App() {
               </label>
             </div>
 
+            <div className="form-row">
+              <label>
+                Minutes from the station to your venue
+                <input
+                  type="number"
+                  min="0"
+                  value={lastMile}
+                  onChange={(e) => setLastMile(e.target.value)}
+                />
+              </label>
+
+              <label>
+                Weather to check
+                <select value={rain} onChange={(e) => setRain(e.target.value)}>
+                  <option value="all">All days</option>
+                  <option value="dry">Dry days</option>
+                  <option value="rainy">Rainy days</option>
+                </select>
+              </label>
+            </div>
+
             <button type="submit" className="primary-button">
               Check my journey <span>↗</span>
             </button>
@@ -169,27 +210,13 @@ function App() {
       )}
 
       {page === 'confirmation' && (
-        <section className="journey-page confirmation-page">
-          <p className="eyebrow">JOURNEY DETAILS SAVED</p>
-          <h1>Your journey <em>starts here.</em></h1>
-          <p>
-            We've captured your details. Historical journey insights will appear here once connected to the journey engine.
-          </p>
-
-          <div className="confirmation-details">
-            <p><strong>From</strong> {origin}</p>
-            <p><strong>To</strong> {destination}</p>
-            <p><strong>Date</strong> {date}</p>
-            <p><strong>Arrival deadline</strong> {deadline}</p>
-          </div>
-
-          <button
-            className="primary-button"
-            onClick={() => setPage('journey')}
-          >
-            Edit journey details ↗
-          </button>
-        </section>
+        <Results
+          query={{ origin, destination, date, deadline, lastMile, rain }}
+          result={result}
+          loading={loading}
+          error={error}
+          onEdit={() => setPage('journey')}
+        />
       )}
 
       <footer className="footer">

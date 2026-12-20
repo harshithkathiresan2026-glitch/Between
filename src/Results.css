@@ -1,0 +1,35 @@
+.results-page { max-width: 860px; }
+.results-summary { margin: 12px 0 24px; color: #4a5c52; }
+.results-intro, .results-note { color: #4a5c52; margin: 0 0 16px; }
+.results-error { color: #a33a2b; font-weight: 600; }
+.results-empty { background: #fff; border: 1px solid #e9e7df; border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; }
+.option-list { display: grid; gap: 16px; margin-bottom: 20px; }
+.option-card { background: #fff; border: 1px solid #e9e7df; border-left-width: 5px; border-radius: 14px; padding: 18px 20px; }
+.option-card.tone-good { border-left-color: #4f8a5b; }
+.option-card.tone-ok { border-left-color: #8aa04f; }
+.option-card.tone-warn { border-left-color: #d29a3a; }
+.option-card.tone-bad { border-left-color: #b94a3a; }
+.option-card.tone-muted { border-left-color: #b9b7ad; }
+.option-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.option-head h3 { margin: 0; font-size: 18px; }
+.option-meta { margin: 2px 0 0; font-size: 13px; color: #85877d; }
+.badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.badge-good { background: #e3f1e6; color: #2f6a3b; }
+.badge-ok { background: #eef2dc; color: #5a6c2c; }
+.badge-warn { background: #fbefd6; color: #8a5f12; }
+.badge-bad { background: #f6dcd6; color: #8c2f21; }
+.badge-muted { background: #eceae2; color: #6a6c63; }
+.option-times, .option-stats { margin: 10px 0 0; color: #4a5c52; }
+.option-rate { margin: 10px 0 0; }
+.rate-number { font-size: 28px; font-weight: 800; margin-right: 4px; }
+.rain-block { margin-top: 14px; }
+.rain-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #85877d; letter-spacing: 1px; text-transform: uppercase; }
+.rain-row { display: grid; grid-template-columns: 56px 1fr 130px; align-items: center; gap: 10px; margin: 4px 0; font-size: 14px; }
+.rain-track { height: 10px; background: #eceae2; border-radius: 999px; overflow: hidden; }
+.rain-fill { height: 100%; background: #26372e; border-radius: 999px; }
+.rain-value small { color: #85877d; }
+.rain-na { grid-column: 2 / 4; color: #85877d; font-size: 13px; }
+.warnings { margin: 12px 0 0; padding-left: 18px; color: #8a5f12; font-size: 14px; }
+.limitations { margin: 8px 0 24px; padding: 14px 18px; background: #f1efe6; border-radius: 12px; font-size: 14px; color: #4a5c52; }
+.limitations-title { margin: 0 0 6px; font-weight: 700; }
+.limitations ul { margin: 0; padding-left: 18px; }

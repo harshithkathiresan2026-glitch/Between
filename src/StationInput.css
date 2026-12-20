@@ -1,0 +1,42 @@
+.station-field {
+  position: relative;
+}
+
+.station-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fbfaf6;
+  border: 1px solid #d8d7cd;
+  border-radius: 3px;
+  box-shadow: 0 8px 20px rgba(41, 59, 49, 0.12);
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.station-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 15px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #293b31;
+  cursor: pointer;
+}
+
+.station-list li small {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #96968c;
+}
+
+.station-list li.active {
+  background: #eceee5;
+}
