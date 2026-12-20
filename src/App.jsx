@@ -1,117 +1,285 @@
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import './App.css'
 
-// Change this later to the shared backend URL if needed.
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5000'
 
+const translations = {
+  en: {
+    caption: 'A LITTLE MORE CERTAINTY',
+    back: 'Back to home',
+    eyebrow: 'A LITTLE PREPARATION GOES A LONG WAY',
+    title1: 'Be there',
+    title2: 'when it',
+    title3: 'matters.',
+    description: 'An exam, an interview or your first day somewhere new. See how trains on your route have performed in the past, so you can plan with a little more confidence.',
+    plan: 'Plan a trip ↗',
+    heroNote: 'Thoughtful planning, backed by past train journeys in Chennai.',
+    cardLabel: 'A JOURNEY, FROM HERE TO THERE',
+    start: 'YOUR STARTING POINT',
+    startSub: 'Where the day begins',
+    destination: 'YOUR DESTINATION',
+    destinationSub: 'Where you need to be',
+    cardMessage: "It's not just about the journey.",
+    cardSub: "It's about being there.",
+    cardFooter: 'INSIGHTS FROM PAST JOURNEYS',
+    city: 'CHENNAI, INDIA',
+    heading: 'Where do you need to',
+    headingEm: 'be?',
+    subheading: 'Tell BETWEEN where you are travelling from, where you need to go, and when you need to arrive.',
+    chatWelcome: "Hi! I'm BETWEEN. I'll help you understand how trains on your route have performed in the past, so you can plan with a little more confidence.",
+    chatPrompt: 'Tell me about your journey. For example, you can say: "I have an interview at 10 AM and I am travelling from Tambaram to Egmore."',
+    placeholder: 'Type your message here...',
+    send: 'Send',
+    listening: 'Listening...',
+    mic: 'Speak',
+    stopMic: 'Stop listening',
+    voiceUnavailable: 'Voice input is not supported in this browser. Try Chrome.',
+    chatError: 'I could not connect to BETWEEN. Please check that the backend is running and try again.',
+    thinking: 'BETWEEN is thinking...',
+    speak: 'Read aloud',
+    stopSpeaking: 'Stop speaking',
+    newJourney: 'Start a new journey',
+    historicalNote: 'BETWEEN uses historical train data, not live train status. These insights are estimates, not a guarantee of arrival.',
+    footer: 'Made for the journeys that matter.',
+    language: 'Language',
+  },
+  ta: {
+    caption: 'இன்னும் கொஞ்சம் நம்பிக்கை',
+    back: 'முகப்புக்குத் திரும்பு',
+    eyebrow: 'சிறிய தயாரிப்பு பெரிய மாற்றத்தைத் தரும்',
+    title1: 'முக்கியமான',
+    title2: 'நேரத்தில்',
+    title3: 'சென்றடையுங்கள்.',
+    description: 'தேர்வு, நேர்காணல் அல்லது புதிய இடத்தில் முதல் நாள். உங்கள் வழித்தடத்தில் ரயில்கள் கடந்த காலத்தில் எப்படிச் செயல்பட்டன என்பதை அறிந்து நம்பிக்கையுடன் திட்டமிடுங்கள்.',
+    plan: 'பயணத்தைத் திட்டமிடு ↗',
+    heroNote: 'சென்னையின் கடந்தகால ரயில் பயணத் தரவுகளின் அடிப்படையில்.',
+    cardLabel: 'இங்கிருந்து அங்கே ஒரு பயணம்',
+    start: 'புறப்படும் இடம்',
+    startSub: 'உங்கள் பயணம் தொடங்கும் இடம்',
+    destination: 'செல்ல வேண்டிய இடம்',
+    destinationSub: 'நீங்கள் சென்றடைய வேண்டிய இடம்',
+    cardMessage: 'பயணம் மட்டுமே முக்கியமல்ல.',
+    cardSub: 'சரியான நேரத்தில் சென்றடைவதும் முக்கியம்.',
+    cardFooter: 'கடந்தகால பயணத் தரவுகள்',
+    city: 'சென்னை, இந்தியா',
+    heading: 'நீங்கள் எங்கு',
+    headingEm: 'செல்ல வேண்டும்?',
+    subheading: 'நீங்கள் எங்கிருந்து புறப்படுகிறீர்கள், எங்கு செல்ல வேண்டும், எப்போது சென்றடைய வேண்டும் என்பதை BETWEEN-க்கு சொல்லுங்கள்.',
+    chatWelcome: 'வணக்கம்! நான் BETWEEN. உங்கள் வழித்தடத்தில் ரயில்கள் கடந்த காலத்தில் எப்படிச் செயல்பட்டன என்பதைப் புரிந்துகொள்ளவும், நம்பிக்கையுடன் பயணத்தைத் திட்டமிடவும் உதவுகிறேன்.',
+    chatPrompt: 'உங்கள் பயணத்தைப் பற்றிச் சொல்லுங்கள். உதாரணமாக: "எனக்கு காலை 10 மணிக்கு நேர்காணல் உள்ளது. நான் தாம்பரத்திலிருந்து எழும்பூருக்குச் செல்கிறேன்."',
+    placeholder: 'உங்கள் செய்தியை இங்கே எழுதுங்கள்...',
+    send: 'அனுப்பு',
+    listening: 'கேட்டுக்கொண்டிருக்கிறது...',
+    mic: 'பேசுங்கள்',
+    stopMic: 'கேட்பதை நிறுத்து',
+    voiceUnavailable: 'இந்த உலாவியில் குரல் உள்ளீடு ஆதரிக்கப்படவில்லை. Chrome-ஐ முயற்சிக்கவும்.',
+    chatError: 'BETWEEN-ஐ இணைக்க முடியவில்லை. Backend இயங்குகிறதா எனச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.',
+    thinking: 'BETWEEN யோசிக்கிறது...',
+    speak: 'சத்தமாகப் படி',
+    stopSpeaking: 'பேசுவதை நிறுத்து',
+    newJourney: 'புதிய பயணத்தைத் தொடங்கு',
+    historicalNote: 'BETWEEN கடந்தகால ரயில் தரவுகளைப் பயன்படுத்துகிறது; நேரடி ரயில் நிலையை அல்ல. இவை மதிப்பீடுகள் மட்டுமே; சென்றடையும் நேரத்திற்கான உத்தரவாதம் அல்ல.',
+    footer: 'முக்கியமான பயணங்களுக்காக உருவாக்கப்பட்டது.',
+    language: 'மொழி',
+  },
+}
+
+function createSessionId() {
+  return window.crypto?.randomUUID?.() ||
+    `between-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
 function App() {
   const [page, setPage] = useState('home')
-
-  const [origin, setOrigin] = useState('')
-  const [destination, setDestination] = useState('')
-  const [date, setDate] = useState('')
-  const [deadline, setDeadline] = useState('')
-  const [lastMile, setLastMile] = useState('20')
-  const [rain, setRain] = useState('all')
-
+  const [language, setLanguage] = useState('en')
+  const [message, setMessage] = useState('')
+  const [messages, setMessages] = useState([])
+  const [sessionId, setSessionId] = useState(createSessionId)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [suggestions, setSuggestions] = useState([])
-  const [result, setResult] = useState(null)
+  const [listening, setListening] = useState(false)
 
-  const formatRate = (rate, sampleSize) => {
-    if (rate == null || sampleSize == null) {
-      return 'Not enough data'
+  const recognitionRef = useRef(null)
+  const messagesEndRef = useRef(null)
+
+  const t = translations[language]
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, loading])
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop()
+      window.speechSynthesis?.cancel()
     }
+  }, [])
 
-    return `${(rate * 100).toFixed(1)}% of ${sampleSize} past runs`
-  }
-
-  const formatMinutes = (value) => {
-    if (value == null) return 'Not enough data'
-    return `${value} minutes`
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-
-    setLoading(true)
+  const openJourney = () => {
+    setPage('journey')
+    setMessages([
+      { role: 'assistant', content: t.chatWelcome },
+      { role: 'assistant', content: t.chatPrompt },
+    ])
+    setMessage('')
     setError('')
-    setSuggestions([])
-    setResult(null)
+    setSessionId(createSessionId())
+  }
 
-    const requestBody = {
-      origin: origin.trim(),
-      destination: destination.trim(),
-      deadline,
-      last_mile_min: Number(lastMile),
-      rain,
-      max_options: 10,
-    }
+  const changeLanguage = (nextLanguage) => {
+    setLanguage(nextLanguage)
+    recognitionRef.current?.stop()
+    window.speechSynthesis?.cancel()
+    setListening(false)
+  }
+
+  const sendMessage = async (e) => {
+    e?.preventDefault()
+
+    const text = message.trim()
+    if (!text || loading) return
+
+    setMessages((previous) => [
+      ...previous,
+      { role: 'user', content: text },
+    ])
+    setMessage('')
+    setError('')
+    setLoading(true)
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/api/analyse-journey`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(requestBody),
-        }
-      )
+      const response = await fetch(`${API_BASE_URL}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          session_id: sessionId,
+          language,
+        }),
+      })
 
       const data = await response.json()
 
-      if (response.status === 400) {
-        setError(data.message || 'Please check your station details.')
-        setSuggestions(data.suggestions || [])
-        return
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || t.chatError)
       }
 
-      if (!response.ok) {
-        throw new Error(
-          data.message || 'The journey service could not process your request.'
-        )
-      }
-
-      // HTTP 200 results, including no_service and insufficient_data,
-      // are normal responses and should be displayed to the user.
-      setResult(data)
-      setPage('confirmation')
+      setMessages((previous) => [
+        ...previous,
+        {
+          role: 'assistant',
+          content: data.response || t.chatError,
+        },
+      ])
     } catch (err) {
-      setError(
-        err.message ||
-        'Could not connect to the journey service. Please try again.'
-      )
+      setError(err.message || t.chatError)
     } finally {
       setLoading(false)
     }
   }
 
-  const handleNewJourney = () => {
-    setResult(null)
+  const startListening = () => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition
+
+    if (!SpeechRecognition) {
+      setError(t.voiceUnavailable)
+      return
+    }
+
+    if (listening) {
+      recognitionRef.current?.stop()
+      setListening(false)
+      return
+    }
+
+    const recognition = new SpeechRecognition()
+    recognition.lang = language === 'ta' ? 'ta-IN' : 'en-IN'
+    recognition.interimResults = false
+    recognition.continuous = false
+
+    recognition.onstart = () => {
+      setListening(true)
+      setError('')
+    }
+
+    recognition.onresult = (event) => {
+      const spokenText = event.results[0][0].transcript
+      setMessage((previous) =>
+        previous ? `${previous} ${spokenText}` : spokenText
+      )
+    }
+
+    recognition.onerror = () => {
+      setError(t.voiceUnavailable)
+      setListening(false)
+    }
+
+    recognition.onend = () => setListening(false)
+
+    recognitionRef.current = recognition
+    recognition.start()
+  }
+
+  const speakMessage = (text) => {
+    if (!window.speechSynthesis) return
+
+    window.speechSynthesis.cancel()
+
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = language === 'ta' ? 'ta-IN' : 'en-IN'
+    utterance.rate = 0.95
+
+    const voices = window.speechSynthesis.getVoices()
+    const matchingVoice = voices.find((voice) =>
+      voice.lang.toLowerCase().startsWith(language === 'ta' ? 'ta' : 'en')
+    )
+
+    if (matchingVoice) utterance.voice = matchingVoice
+
+    window.speechSynthesis.speak(utterance)
+  }
+
+  const startOver = () => {
+    recognitionRef.current?.stop()
+    window.speechSynthesis?.cancel()
+    setPage('home')
+    setMessages([])
+    setMessage('')
     setError('')
-    setSuggestions([])
-    setPage('journey')
+    setSessionId(createSessionId())
   }
 
   return (
     <main className="app">
       <nav className="navbar">
-        <button className="brand" onClick={() => setPage('home')}>
+        <button className="brand" onClick={startOver}>
           BETWEEN<span>.</span>
         </button>
 
-        <span className="nav-caption">A LITTLE MORE CERTAINTY</span>
+        <span className="nav-caption">{t.caption}</span>
 
-        {page !== 'home' && (
-          <button className="nav-button" onClick={() => setPage('home')}>
-            Back to home
-          </button>
-        )}
+        <div className="nav-actions">
+          <label className="language-control">
+            <span>{t.language}</span>
+            <select
+              value={language}
+              onChange={(e) => changeLanguage(e.target.value)}
+              aria-label="Choose language"
+            >
+              <option value="en">English</option>
+              <option value="ta">தமிழ்</option>
+            </select>
+          </label>
+
+          {page !== 'home' && (
+            <button className="nav-button" onClick={startOver}>
+              {t.back}
+            </button>
+          )}
+        </div>
       </nav>
 
       {page === 'home' && (
@@ -119,36 +287,29 @@ function App() {
           <div className="hero-content">
             <p className="eyebrow">
               <span className="eyebrow-dot"></span>
-              A LITTLE PREPARATION GOES A LONG WAY
+              {t.eyebrow}
             </p>
 
             <h1>
-              Be there
+              {t.title1}
               <br />
-              when it <em>matters.</em>
+              {t.title2} <em>{t.title3}</em>
             </h1>
 
-            <p className="hero-description">
-              An exam, an interview or your first day somewhere new.
-              <br />
-              See how trains on your route have performed in the past,
-              so you can plan with a little more confidence.
-            </p>
+            <p className="hero-description">{t.description}</p>
 
             <button
               className="nav-button hero-cta"
-              onClick={() => setPage('journey')}
+              onClick={openJourney}
             >
-              Plan a trip ↗
+              {t.plan}
             </button>
 
-            <p className="hero-note">
-              Thoughtful planning, backed by past train journeys in Chennai.
-            </p>
+            <p className="hero-note">{t.heroNote}</p>
           </div>
 
           <div className="hero-card">
-            <p className="card-label">A JOURNEY, FROM HERE TO THERE</p>
+            <p className="card-label">{t.cardLabel}</p>
 
             <div className="journey-illustration">
               <div className="journey-line">
@@ -159,13 +320,13 @@ function App() {
 
               <div className="station-labels">
                 <div>
-                  <strong>YOUR STARTING POINT</strong>
-                  <span>Where the day begins</span>
+                  <strong>{t.start}</strong>
+                  <span>{t.startSub}</span>
                 </div>
 
                 <div className="destination-label">
-                  <strong>YOUR DESTINATION</strong>
-                  <span>Where you need to be</span>
+                  <strong>{t.destination}</strong>
+                  <span>{t.destinationSub}</span>
                 </div>
               </div>
             </div>
@@ -173,316 +334,126 @@ function App() {
             <div className="card-divider"></div>
 
             <p className="card-message">
-              It's not just about the journey.
+              {t.cardMessage}
               <br />
-              It's about being there.
+              {t.cardSub}
             </p>
 
-            <p className="card-submessage">
-              A little more clarity for the moments that count.
-            </p>
+            <p className="card-submessage">{t.heroNote}</p>
 
             <div className="card-footer">
-              <span>INSIGHTS FROM PAST JOURNEYS</span>
-              <span>CHENNAI, INDIA</span>
+              <span>{t.cardFooter}</span>
+              <span>{t.city}</span>
             </div>
           </div>
         </section>
       )}
 
       {page === 'journey' && (
-        <section className="journey-page">
+        <section className="journey-page chat-page">
           <div className="journey-page-heading">
-            <p className="eyebrow">LET'S START WITH THE DETAILS</p>
+            <p className="eyebrow">{t.eyebrow}</p>
             <h1>
-              Where do you need to <em>be?</em>
+              {t.heading} <em>{t.headingEm}</em>
             </h1>
-            <p>
-              Tell us about your route and when you need to arrive.
-              We'll look at what past train journeys can tell us.
-            </p>
+            <p>{t.subheading}</p>
           </div>
 
-          <form className="journey-form" onSubmit={handleSubmit}>
-            <label>
-              Where are you starting?
-              <input
-                value={origin}
-                onChange={(e) => setOrigin(e.target.value)}
-                placeholder="e.g. Tambaram"
-                required
-              />
-            </label>
-
-            <label>
-              Where are you going?
-              <input
-                value={destination}
-                onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g. Chengalpattu"
-                required
-              />
-            </label>
-
-            <div className="form-row">
-              <label>
-                Travel date
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </label>
-
-              <label>
-                What time do you need to arrive?
-                <input
-                  type="time"
-                  value={deadline}
-                  onChange={(e) => setDeadline(e.target.value)}
-                  required
-                />
-              </label>
+          <div className="chat-window">
+            <div className="chat-header">
+              <div className="chat-status-dot"></div>
+              <div>
+                <strong>BETWEEN</strong>
+                <span>{language === 'ta' ? 'உங்கள் பயண உதவியாளர்' : 'Your journey companion'}</span>
+              </div>
             </div>
 
-            <label>
-              Extra travel time after the station (minutes)
-              <input
-                type="number"
-                min="0"
-                value={lastMile}
-                onChange={(e) => setLastMile(e.target.value)}
-                required
-              />
-              <small>
-                Allow time to get from the station to your final destination.
-              </small>
-            </label>
-
-            <label>
-              Weather
-              <select
-                value={rain}
-                onChange={(e) => setRain(e.target.value)}
-              >
-                <option value="all">Any weather</option>
-                <option value="dry">Dry days</option>
-                <option value="rainy">Rainy days</option>
-              </select>
-            </label>
-
-            {error && (
-              <div className="error-message" role="alert">
-                <p>{error}</p>
-
-                {suggestions.length > 0 && (
-                  <div>
-                    <p>Were you looking for one of these?</p>
-                    {suggestions.map((station, index) => (
-                      <button
-                        type="button"
-                        key={station.code || index}
-                        onClick={() => {
-                          if (
-                            origin.toLowerCase().includes(
-                              station.name.toLowerCase()
-                            )
-                          ) {
-                            setOrigin(station.name)
-                          } else {
-                            setDestination(station.name)
-                          }
-
-                          setError('')
-                          setSuggestions([])
-                        }}
-                      >
-                        {station.name}
-                        {station.code ? ` (${station.code})` : ''}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={loading}
-            >
-              {loading ? 'Checking past journeys...' : 'Find my journey'}
-              {!loading && <span> ↗</span>}
-            </button>
-          </form>
-
-          <p className="historical-note">
-            This estimate uses historical train data, not live train status.
-            Your selected travel date is not used in the historical calculation.
-          </p>
-        </section>
-      )}
-
-      {page === 'confirmation' && result && (
-        <section className="journey-page confirmation-page">
-          <p className="eyebrow">A LOOK AT YOUR JOURNEY</p>
-          <h1>
-            Here's what the past data <em>shows.</em>
-          </h1>
-
-          <div className="confirmation-details">
-            <p><strong>Starting point</strong> {origin}</p>
-            <p><strong>Destination</strong> {destination}</p>
-            <p><strong>Travel date</strong> {date}</p>
-            <p><strong>Arrival deadline</strong> {deadline}</p>
-            <p><strong>Extra travel time</strong> {lastMile} minutes</p>
-            <p>
-              <strong>Weather</strong>{' '}
-              {rain === 'all' ? 'Any weather' : rain === 'dry' ? 'Dry days' : 'Rainy days'}
-            </p>
-          </div>
-
-          <div className="journey-result">
-            <h2>Past train performance</h2>
-
-            {result.message && <p>{result.message}</p>}
-
-            {result.status && (
-              <p>
-                <strong>Assessment:</strong>{' '}
-                {result.status.replaceAll('_', ' ')}
-              </p>
-            )}
-
-            {result.options?.length > 0 ? (
-              result.options.map((option, index) => (
+            <div className="chat-messages" aria-live="polite">
+              {messages.map((item, index) => (
                 <div
-                  className="option-card"
-                  key={option.train_no || index}
+                  className={`chat-message ${item.role === 'user' ? 'user-message' : 'assistant-message'}`}
+                  key={index}
                 >
-                  <h3>{option.train_name || `Train option ${index + 1}`}</h3>
+                  <p>{item.content}</p>
 
-                  {option.train_no && (
-                    <p><strong>Train number:</strong> {option.train_no}</p>
-                  )}
-
-                  <p>
-                    <strong>Scheduled arrival:</strong>{' '}
-                    {option.scheduled_arrival || 'Not available'}
-                  </p>
-
-                  <p>
-                    <strong>Past runs within your buffer:</strong>{' '}
-                    {formatRate(
-                      option.within_buffer_rate,
-                      option.sample_size
-                    )}
-                  </p>
-
-                  <p>
-                    <strong>Median delay:</strong>{' '}
-                    {formatMinutes(option.median_delay)}
-                  </p>
-
-                  <p>
-                    <strong>90th percentile delay:</strong>{' '}
-                    {formatMinutes(option.p90_delay)}
-                  </p>
-
-                  <p>
-                    <strong>Data confidence:</strong>{' '}
-                    {option.confidence || 'Not enough data'}
-                  </p>
-
-                  {option.warnings?.length > 0 && (
-                    <div>
-                      <strong>Things to keep in mind</strong>
-                      <ul>
-                        {option.warnings.map((warning, i) => (
-                          <li key={i}>{warning}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {option.rain_comparison && (
-                    <div>
-                      <strong>Weather comparison</strong>
-                      <p>
-                        Dry days: {formatMinutes(
-                          option.rain_comparison.dry?.p90_delay
-                        )} 90th percentile delay
-                      </p>
-                      <p>
-                        Rainy days: {formatMinutes(
-                          option.rain_comparison.rainy?.p90_delay
-                        )} 90th percentile delay
-                      </p>
-                    </div>
+                  {item.role === 'assistant' && (
+                    <button
+                      type="button"
+                      className="speak-button"
+                      onClick={() => speakMessage(item.content)}
+                      aria-label={t.speak}
+                      title={t.speak}
+                    >
+                      <span aria-hidden="true">🔊</span> {t.speak}
+                    </button>
                   )}
                 </div>
-              ))
-            ) : (
-              <p>
-                {result.message ||
-                  'No train options are available for this assessment.'}
-              </p>
-            )}
+              ))}
 
-            {result.warnings?.length > 0 && (
-              <div>
-                <h3>Good to know</h3>
-                <ul>
-                  {result.warnings.map((warning, index) => (
-                    <li key={index}>{warning}</li>
-                  ))}
-                </ul>
+              {loading && (
+                <div className="chat-message assistant-message typing-message">
+                  {t.thinking}
+                  <span className="typing-dots">•••</span>
+                </div>
+              )}
+
+              <div ref={messagesEndRef}></div>
+            </div>
+
+            {error && (
+              <div className="chat-error" role="alert">
+                {error}
               </div>
             )}
 
-            {result.data_period && (
-              <p>
-                <strong>Data period:</strong>{' '}
-                {typeof result.data_period === 'string'
-                  ? result.data_period
-                  : `${result.data_period.start || ''} – ${result.data_period.end || ''}`}
-              </p>
-            )}
+            <form className="chat-input-area" onSubmit={sendMessage}>
+              <textarea
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={t.placeholder}
+                rows={2}
+                disabled={loading}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    sendMessage()
+                  }
+                }}
+              />
 
-            {result.limitations && (
-              <div>
-                <h3>About this estimate</h3>
-                {Array.isArray(result.limitations) ? (
-                  <ul>
-                    {result.limitations.map((item, index) => (
-                      <li key={index}>{item}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>{result.limitations}</p>
-                )}
+              <div className="chat-controls">
+                <button
+                  type="button"
+                  className={`voice-button ${listening ? 'listening' : ''}`}
+                  onClick={startListening}
+                  disabled={loading}
+                >
+                  <span aria-hidden="true">🎙️</span>
+                  {listening ? t.listening : t.mic}
+                </button>
+
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={loading || !message.trim()}
+                >
+                  {t.send} <span>↗</span>
+                </button>
               </div>
-            )}
-
-            <p className="historical-note">
-              BETWEEN uses historical data, not live train status.
-              These insights are estimates, not a guarantee of arrival.
-            </p>
+            </form>
           </div>
 
-          <button
-            className="primary-button"
-            onClick={handleNewJourney}
-          >
-            Check another route ↗
+          <p className="historical-note">{t.historicalNote}</p>
+
+          <button className="restart-button" onClick={openJourney}>
+            {t.newJourney}
           </button>
         </section>
       )}
 
       <footer className="footer">
         <span>BETWEEN. © 2026</span>
-        <span>Made for the journeys that matter.</span>
+        <span>{t.footer}</span>
       </footer>
     </main>
   )

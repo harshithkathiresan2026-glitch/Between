@@ -12,6 +12,7 @@ from ai_engine import ask_ai
 app = Flask(__name__)
 CORS(app)
 
+
 # --------------------------------------------------
 # SESSION MEMORY
 # --------------------------------------------------
@@ -50,6 +51,17 @@ def find_dataset():
 
 dataset_path = find_dataset()
 engine = DataEngine(str(dataset_path))
+
+
+# --------------------------------------------------
+# LANGUAGE SETTINGS
+# --------------------------------------------------
+
+def get_language_instruction(language):
+    if language == "ta":
+        return "Respond entirely in natural Tamil. Preserve train names, station names, codes and numbers accurately."
+
+    return "Respond entirely in clear, natural English."
 
 
 # --------------------------------------------------
@@ -98,7 +110,7 @@ def analyse_journey():
 
 
 # --------------------------------------------------
-# AI CHAT WITH SESSION MEMORY
+# AI CHAT WITH SESSION MEMORY AND LANGUAGE SUPPORT
 # --------------------------------------------------
 
 @app.post("/api/chat")
@@ -107,6 +119,10 @@ def chat():
 
     message = body.get("message", "").strip()
     session_id = body.get("session_id")
+    language = body.get("language", "en")
+
+    if language not in ["en", "ta"]:
+        language = "en"
 
     if not session_id or not isinstance(session_id, str):
         return jsonify({
@@ -135,10 +151,13 @@ def chat():
 
         previous_details = sessions.get(session_id, {})
 
-        # STEP 2: Extract and merge new journey information.
+        # STEP 2: Extract journey information.
 
         extraction_prompt = f"""
 You are extracting journey details for BETWEEN.
+
+The user's selected language is:
+{language}
 
 Previous journey details:
 {json.dumps(previous_details)}
@@ -147,12 +166,13 @@ Latest user message:
 {message}
 
 Return ONLY valid JSON in this format:
+
 {{
     "origin": null,
     "destination": null,
     "deadline": null,
-    "last_mile_min": 0,
-    "rain": "all"
+    "last_mile_min": null,
+    "rain": null
 }}
 
 Rules:
@@ -162,8 +182,9 @@ Rules:
 - Preserve station names as the user wrote them.
 - Use null for missing origin, destination or deadline.
 - Convert deadlines to 24-hour HH:MM format when unambiguous.
-- last_mile_min must be a non-negative integer.
-- rain must be all, dry or rainy.
+- last_mile_min must be a non-negative integer or null.
+- rain must be all, dry, rainy or null.
+- Understand both English and Tamil messages.
 - If a time is ambiguous, use the previous value if available;
   otherwise use null.
 """
@@ -177,18 +198,19 @@ Rules:
             raise ValueError("Could not extract journey details.")
 
         parsed_query = json.loads(extracted_text[start:end])
-        # Merge newly extracted details with previous session details
+
+        # STEP 3: Merge with previous session details.
+
         for field in ["origin", "destination", "deadline"]:
             if not parsed_query.get(field) and previous_details.get(field):
                 parsed_query[field] = previous_details[field]
 
-        # Preserve optional settings if not mentioned again
-        if "last_mile_min" not in parsed_query:
-            parsed_query["last_mile_min"] = previous_details.get("last_mile_min", 0)
-
-        if parsed_query.get("rain") == "all" and previous_details.get("rain", "all") != "all":
-            parsed_query["rain"] = previous_details.get("rain", "all")
-        # STEP 3: Save the updated journey details.
+        for field, default in [
+            ("last_mile_min", 0),
+            ("rain", "all")
+        ]:
+            if parsed_query.get(field) is None:
+                parsed_query[field] = previous_details.get(field, default)
 
         sessions[session_id] = parsed_query
 
@@ -202,6 +224,7 @@ Rules:
         ]
 
         if needs_info:
+
             questions = {
                 "origin": "Where are you travelling from?",
                 "destination": "What is your destination?",
@@ -213,18 +236,23 @@ Rules:
                 questions[field] for field in needs_info
             )
 
-            # Respond in the user's language.
             language_prompt = f"""
-Respond to this message in the same language as the user's latest message.
-If Tamil, use natural Tamil. If English, use English.
+You are BETWEEN, a friendly multilingual travel assistant.
 
-User message: {message}
+{get_language_instruction(language)}
 
-Information needed:
+User's latest message:
+{message}
+
+Information still needed:
 {follow_up}
 
-Keep the response short, friendly and conversational.
-Do not invent train information.
+Ask the user naturally for the missing information.
+
+Rules:
+- Be short, friendly and reassuring.
+- Do not ask for information already provided.
+- Do not invent train information.
 """
 
             follow_up = ask_ai(language_prompt)
@@ -275,6 +303,7 @@ Do not invent train information.
         analysis = result
 
         if status != "ok":
+
             return jsonify({
                 "success": True,
                 "status": status,
@@ -288,13 +317,12 @@ Do not invent train information.
                 "analysis": analysis
             })
 
-        # STEP 6: Explain the actual DataEngine results.
+        # STEP 6: Explain actual DataEngine results.
 
         explanation_prompt = f"""
 You are BETWEEN, a friendly multilingual travel assistant.
 
-Respond in the same language as the user's latest message.
-Use natural Tamil for Tamil messages and English for English messages.
+{get_language_instruction(language)}
 
 Explain these actual historical journey results.
 
@@ -315,7 +343,8 @@ Rules:
 - Explain historical reliability, sample size and confidence.
 - Mention relevant warnings and limitations.
 - Historical data covers September 2025 to February 2026.
-- Do not claim that historical reliability guarantees future performance.
+- Do not claim historical reliability guarantees future performance.
+- Present options as possibilities to consider, not guaranteed recommendations.
 - Be concise, natural and reassuring.
 - The frontend displays numerical values separately.
 """
